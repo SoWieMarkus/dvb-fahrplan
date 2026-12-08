@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Spring
@@ -66,6 +65,7 @@ import markus.wieland.dvbfahrplan.core.designsystem.MessageBlock
 import markus.wieland.dvbfahrplan.core.designsystem.SectionLabel
 import markus.wieland.dvbfahrplan.core.designsystem.TextButton
 import markus.wieland.dvbfahrplan.core.designsystem.Txt
+import markus.wieland.dvbfahrplan.core.designsystem.uniqueItemsIndexed
 import markus.wieland.dvbfahrplan.core.model.Departure
 import markus.wieland.dvbfahrplan.core.model.Disruption
 import markus.wieland.dvbfahrplan.core.model.ErrorKind
@@ -363,7 +363,7 @@ private fun LazyListScope.row(key: Any, content: @Composable () -> Unit) =
     item(key = key) { Column(panelRowModifier()) { content() } }
 
 private fun <T> LazyListScope.rows(list: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) =
-    items(list, key = key) { element -> Column(panelRowModifier()) { content(element) } }
+    uniqueItemsIndexed(list, key) { _, element -> Column(panelRowModifier()) { content(element) } }
 
 private fun androidx.compose.foundation.lazy.LazyItemScope.panelRowModifier() = Modifier.animateItem(
     fadeInSpec = tween(durationMillis = 220, delayMillis = 90),

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +46,7 @@ import markus.wieland.dvbfahrplan.core.designsystem.clock
 import markus.wieland.dvbfahrplan.core.designsystem.delayLabel
 import markus.wieland.dvbfahrplan.core.designsystem.platformText
 import markus.wieland.dvbfahrplan.core.designsystem.style
+import markus.wieland.dvbfahrplan.core.designsystem.uniqueItemsIndexed
 import markus.wieland.dvbfahrplan.core.model.Departure
 import markus.wieland.dvbfahrplan.core.model.LatLng
 import markus.wieland.dvbfahrplan.core.model.Load
@@ -96,7 +96,7 @@ fun TripScreen(viewModel: TripViewModel, departure: Departure, stop: Stop, onBac
         val current = load
         item(key = "header") { TripHeader(departure, live = current is Load.Data) }
         when (current) {
-            is Load.Data -> itemsIndexed(current.value.stops, key = { _, it -> "${it.id}-${it.time.scheduled}" }) { index, tripStop ->
+            is Load.Data -> uniqueItemsIndexed(current.value.stops, key = { "${it.id}-${it.time.scheduled}" }) { index, tripStop ->
                 TripStopRow(
                     stop = tripStop,
                     isSelected = tripStop.id == stop.id,

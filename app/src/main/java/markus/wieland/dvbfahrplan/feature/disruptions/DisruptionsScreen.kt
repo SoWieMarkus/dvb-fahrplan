@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +41,7 @@ import markus.wieland.dvbfahrplan.core.designsystem.IconButton
 import markus.wieland.dvbfahrplan.core.designsystem.LineBadge
 import markus.wieland.dvbfahrplan.core.designsystem.MessageBlock
 import markus.wieland.dvbfahrplan.core.designsystem.Txt
+import markus.wieland.dvbfahrplan.core.designsystem.uniqueItemsIndexed
 import markus.wieland.dvbfahrplan.core.model.Disruption
 import markus.wieland.dvbfahrplan.core.model.Load
 import markus.wieland.dvbfahrplan.data.TransitRepository
@@ -96,7 +96,7 @@ fun DisruptionsScreen(viewModel: DisruptionsViewModel, ids: List<String>?, subti
                     item { MessageBlock(stringResource(R.string.disruptions_none)) }
                 }
                 // A single message (tapped warning sign) opens right away.
-                items(shown, key = { it.id }) { DisruptionItem(it, initiallyExpanded = shown.size == 1) }
+                uniqueItemsIndexed(shown, key = { it.id }) { _, disruption -> DisruptionItem(disruption, initiallyExpanded = shown.size == 1) }
             }
             is Load.Failed -> item { ErrorBlock(current.kind, onRetry = {}) }
             else -> item { SkeletonRows(6) }
