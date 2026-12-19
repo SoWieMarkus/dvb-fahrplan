@@ -42,6 +42,12 @@ enum class Field { ORIGIN, DESTINATION }
 /** What the area below the two input fields shows. Derived from the input state, never stored. */
 enum class Panel { HOME, SUGGESTIONS, DEPARTURES, ROUTES }
 
+/** The lists on the home screen that can be sorted by hand. */
+enum class SortableList { SAVED_ROUTES, FAVORITES }
+
+/** A list being sorted and the order of its entries so far, not stored yet. */
+data class Sorting(val list: SortableList, val ids: List<String>)
+
 data class SearchUiState(
     val originText: String = "",
     val destinationText: String = "",
@@ -51,6 +57,8 @@ data class SearchUiState(
     val time: SearchTime = SearchTime(),
     val results: Load<List<Stop>> = Load.Idle,
     val favorites: List<Stop> = emptyList(),
+    /** Set while a list on the home screen shows drag handles. */
+    val sorting: Sorting? = null,
     val recents: List<Stop> = emptyList(),
     val favoriteIds: Set<String> = emptySet(),
     val savedRoutes: List<SavedRoute> = emptyList(),
@@ -75,6 +83,14 @@ data class SearchUiState(
             Field.DESTINATION -> destinationText
             null -> ""
         }
+
+    /** The favorites as the home screen shows them: in the new order while they are being sorted. */
+    val shownFavorites: List<Stop>
+        get() = if (sorting?.list == SortableList.FAVORITES) favorites.inOrderOf(sorting.ids) { it.id } else favorites
+
+    /** Like [shownFavorites]. */
+    val shownSavedRoutes: List<SavedRoute>
+        get() = if (sorting?.list == SortableList.SAVED_ROUTES) savedRoutes.inOrderOf(sorting.ids) { it.key } else savedRoutes
 
     val sameStop: Boolean get() = origin != null && origin.id == destination?.id
 
@@ -185,7 +201,7 @@ class SearchViewModel @Inject constructor(
 
     // ---- Input events ----
 
-    fun onFocus(field: Field) = _state.update { it.copy(focused = field) }
+    fun onFocus(field: Field) = _state.update { it.copy(focused = field, sorting = null) }
 
     fun onTextChange(field: Field, text: String) = _state.update { s ->
         when (field) {
@@ -216,7 +232,7 @@ class SearchViewModel @Inject constructor(
             when (field) {
                 Field.ORIGIN -> it.copy(origin = stop, originText = stop.name, lineFilter = null)
                 Field.DESTINATION -> it.copy(destination = stop, destinationText = stop.name)
-            }.copy(focused = null, results = Load.Idle)
+            }.copy(focused = null, results = Load.Idle, sorting = null)
         }
         viewModelScope.launch { stops.markUsed(stop) }
     }
@@ -235,6 +251,7 @@ class SearchViewModel @Inject constructor(
             originText = s.destinationText,
             destinationText = s.originText,
             lineFilter = null,
+            sorting = null,
         )
     }
 
@@ -259,12 +276,41 @@ class SearchViewModel @Inject constructor(
                 destinationText = route.destination.name,
                 focused = null,
                 lineFilter = null,
+                sorting = null,
             )
         }
     }
 
     fun onToggleFavorite(stop: Stop) {
         viewModelScope.launch { stops.toggleFavorite(stop) }
+    }
+
+    fun onStartSorting(list: SortableList) = _state.update { s ->
+        val ids = when (list) {
+            SortableList.SAVED_ROUTES -> s.savedRoutes.map { it.key }
+            SortableList.FAVORITES -> s.favorites.map { it.id }
+        }
+        s.copy(sorting = Sorting(list, ids))
+    }
+
+    /** Moves an entry of the list being sorted next to another one. Nothing is stored before [onSaveSorting]. */
+    fun onMove(id: String, targetId: String, after: Boolean) = _state.update { s ->
+        s.copy(sorting = s.sorting?.let { it.copy(ids = it.ids.moved(id, targetId, after)) })
+    }
+
+    fun onCancelSorting() = _state.update { it.copy(sorting = null) }
+
+    fun onSaveSorting() {
+        val s = _state.value
+        val favorites = s.shownFavorites
+        val routes = s.shownSavedRoutes
+        // Show the new order right away instead of the old one until the database answers.
+        _state.update { it.copy(sorting = null, favorites = favorites, savedRoutes = routes) }
+        // Without a change nothing is stored, so a list that was never sorted keeps its automatic order.
+        viewModelScope.launch {
+            if (favorites != s.favorites) stops.sortFavorites(favorites.map { it.id })
+            if (routes != s.savedRoutes) savedRouteRepository.sort(routes)
+        }
     }
 
     /** "Try again" after an error: restarts departures and connections. */
@@ -305,6 +351,7 @@ class SearchViewModel @Inject constructor(
             s.focused != null -> onDismissInput()
             s.destination != null || s.destinationText.isNotEmpty() -> onClear(Field.DESTINATION)
             s.origin != null -> _state.update { it.copy(origin = null, originText = "", lineFilter = null) }
+            s.sorting != null -> onCancelSorting()
             else -> return false
         }
         return true

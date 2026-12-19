@@ -30,13 +30,15 @@ data class StopEntity(
     @ColumnInfo(name = "last_used") val lastUsed: Long,
     @ColumnInfo(name = "use_count") val useCount: Int,
     @ColumnInfo(name = "is_favorite") val isFavorite: Boolean,
+    /** Position among the favorites, starting at 1. 0 for all of them = never sorted by hand, shown by name. */
+    @ColumnInfo(name = "favorite_order", defaultValue = "0") val favoriteOrder: Int = 0,
 ) {
     fun toStop() = Stop(id, name, place, if (lat != null && lng != null) LatLng(lat, lng) else null)
 }
 
 @Dao
 interface StopDao {
-    @Query("SELECT * FROM stops WHERE is_favorite = 1 ORDER BY name")
+    @Query("SELECT * FROM stops WHERE is_favorite = 1 ORDER BY favorite_order, name")
     fun favorites(): Flow<List<StopEntity>>
 
     @Query("SELECT * FROM stops WHERE is_favorite = 0 ORDER BY last_used DESC LIMIT :limit")
@@ -47,6 +49,15 @@ interface StopDao {
 
     @Query("SELECT * FROM stops WHERE id = :id")
     suspend fun get(id: String): StopEntity?
+
+    @Query("SELECT COALESCE(MAX(favorite_order), 0) FROM stops WHERE is_favorite = 1")
+    suspend fun lastFavoriteOrder(): Int
+
+    @Query("UPDATE stops SET favorite_order = :order WHERE id = :id")
+    suspend fun setFavoriteOrder(id: String, order: Int)
+
+    @Transaction
+    suspend fun sortFavorites(ids: List<String>) = ids.forEachIndexed { index, id -> setFavoriteOrder(id, index + 1) }
 
     @Upsert
     suspend fun upsert(entity: StopEntity)
@@ -64,6 +75,7 @@ interface StopDao {
                 lastUsed = now,
                 useCount = (existing?.useCount ?: 0) + 1,
                 isFavorite = existing?.isFavorite ?: false,
+                favoriteOrder = existing?.favoriteOrder ?: 0,
             ),
         )
     }
@@ -71,8 +83,10 @@ interface StopDao {
     @Transaction
     suspend fun toggleFavorite(stop: Stop) {
         val existing = get(stop.id)
+        // A new favorite goes to the end of a hand-sorted list; an unsorted list stays sorted by name.
+        val order = if (existing?.isFavorite == true) 0 else lastFavoriteOrder().let { if (it == 0) 0 else it + 1 }
         upsert(
-            existing?.copy(isFavorite = !existing.isFavorite) ?: StopEntity(
+            existing?.copy(isFavorite = !existing.isFavorite, favoriteOrder = order) ?: StopEntity(
                 id = stop.id,
                 name = stop.name,
                 place = stop.place,
@@ -81,6 +95,7 @@ interface StopDao {
                 lastUsed = 0,
                 useCount = 0,
                 isFavorite = true,
+                favoriteOrder = order,
             ),
         )
     }
@@ -88,9 +103,10 @@ interface StopDao {
 
 @Database(
     entities = [StopEntity::class, SavedRouteEntity::class],
-    version = 2,
-    // v2: saved routes. A new table only, so Room can generate the migration from the exported schemas.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    // v2: saved routes (new table). v3: order of favorites and saved routes (new columns with a default).
+    // Both only add something, so Room can generate the migrations from the exported schemas.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class StopDatabase : RoomDatabase() {
     abstract fun stopDao(): StopDao

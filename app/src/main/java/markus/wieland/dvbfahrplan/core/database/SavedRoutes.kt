@@ -28,6 +28,8 @@ data class SavedRouteEntity(
     @ColumnInfo(name = "destination_lat") val destinationLat: Double?,
     @ColumnInfo(name = "destination_lng") val destinationLng: Double?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** Position in the list, starting at 1. 0 for all of them = never sorted by hand, shown by age. */
+    @ColumnInfo(name = "route_order", defaultValue = "0") val routeOrder: Int = 0,
 ) {
     fun toSavedRoute() = SavedRoute(
         origin = Stop(originId, originName, originPlace, location(originLat, originLng)),
@@ -35,7 +37,7 @@ data class SavedRouteEntity(
     )
 
     companion object {
-        fun from(origin: Stop, destination: Stop, now: Long) = SavedRouteEntity(
+        fun from(origin: Stop, destination: Stop, now: Long, order: Int) = SavedRouteEntity(
             originId = origin.id,
             originName = origin.name,
             originPlace = origin.place,
@@ -47,6 +49,7 @@ data class SavedRouteEntity(
             destinationLat = destination.location?.lat,
             destinationLng = destination.location?.lng,
             createdAt = now,
+            routeOrder = order,
         )
 
         private fun location(lat: Double?, lng: Double?) = if (lat != null && lng != null) LatLng(lat, lng) else null
@@ -55,11 +58,21 @@ data class SavedRouteEntity(
 
 @Dao
 interface SavedRouteDao {
-    @Query("SELECT * FROM saved_routes ORDER BY created_at")
+    @Query("SELECT * FROM saved_routes ORDER BY route_order, created_at")
     fun all(): Flow<List<SavedRouteEntity>>
 
     @Query("SELECT COUNT(*) FROM saved_routes WHERE origin_id = :originId AND destination_id = :destinationId")
     suspend fun count(originId: String, destinationId: String): Int
+
+    @Query("SELECT COALESCE(MAX(route_order), 0) FROM saved_routes")
+    suspend fun lastOrder(): Int
+
+    @Query("UPDATE saved_routes SET route_order = :order WHERE origin_id = :originId AND destination_id = :destinationId")
+    suspend fun setOrder(originId: String, destinationId: String, order: Int)
+
+    @Transaction
+    suspend fun sort(routes: List<SavedRoute>) =
+        routes.forEachIndexed { index, route -> setOrder(route.origin.id, route.destination.id, index + 1) }
 
     @Upsert
     suspend fun upsert(entity: SavedRouteEntity)
@@ -69,7 +82,9 @@ interface SavedRouteDao {
 
     @Transaction
     suspend fun toggle(origin: Stop, destination: Stop, now: Long) {
-        if (count(origin.id, destination.id) > 0) delete(origin.id, destination.id)
-        else upsert(SavedRouteEntity.from(origin, destination, now))
+        if (count(origin.id, destination.id) > 0) return delete(origin.id, destination.id)
+        // A new route goes to the end, also of a hand-sorted list.
+        val order = lastOrder().let { if (it == 0) 0 else it + 1 }
+        upsert(SavedRouteEntity.from(origin, destination, now, order))
     }
 }

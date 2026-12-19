@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -156,7 +157,11 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composa
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 8.dp),
+            .then(
+                // Room for icon buttons, also while there are none: the label must not jump when they come and go.
+                if (trailing == null) Modifier.padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 8.dp)
+                else Modifier.padding(start = 20.dp, end = 6.dp, top = 8.dp).heightIn(min = 44.dp),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt(text.uppercase(), style = FahrplanTheme.type.label, color = FahrplanTheme.colors.inkMuted, modifier = Modifier.weight(1f))

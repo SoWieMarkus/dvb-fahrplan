@@ -77,16 +77,22 @@ fun StopRow(
             .padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Txt(stop.name, style = FahrplanTheme.type.bodyStrong, maxLines = 1)
-            Txt(stop.displayPlace, style = FahrplanTheme.type.caption, color = colors.inkMuted, maxLines = 1)
-        }
+        StopName(stop, Modifier.weight(1f))
         IconButton(
             icon = if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_outline,
             contentDescription = stringResource(if (isFavorite) R.string.action_unfavorite else R.string.action_favorite),
             onClick = onToggleFavorite,
             tint = if (isFavorite) colors.accent else colors.inkFaint,
         )
+    }
+}
+
+/** Name and town of a stop, as in every list of stops. */
+@Composable
+fun StopName(stop: Stop, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Txt(stop.name, style = FahrplanTheme.type.bodyStrong, maxLines = 1)
+        Txt(stop.displayPlace, style = FahrplanTheme.type.caption, color = FahrplanTheme.colors.inkMuted, maxLines = 1)
     }
 }
 

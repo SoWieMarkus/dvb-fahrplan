@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import markus.wieland.dvbfahrplan.R
@@ -116,10 +118,12 @@ fun SearchScreen(
         // in the suggestions), so they stay and slide into place while the other rows fade in or out.
         // Cross-fading two whole lists instead showed both on top of each other for a moment.
         val listState = rememberLazyListState()
+        val routeReorder = rememberListReorder(listState, viewModel, keyPrefix = "saved-")
+        val favoriteReorder = rememberListReorder(listState, viewModel, keyPrefix = "${R.string.section_favorites}-")
         LaunchedEffect(state.panel) { listState.scrollToItem(0) }
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (state.panel) {
-                Panel.HOME -> homePanel(state, disruptions, viewModel) { onOpenDisruptions(null, null) }
+                Panel.HOME -> homePanel(state, disruptions, viewModel, routeReorder, favoriteReorder) { onOpenDisruptions(null, null) }
                 Panel.SUGGESTIONS -> suggestionsPanel(state, viewModel)
                 Panel.DEPARTURES -> departuresPanel(state, departures, viewModel, onOpenTrip, onOpenDisruptions)
                 Panel.ROUTES -> routesPanel(state, viewModel, onOpenRoute)
@@ -173,6 +177,8 @@ private fun LazyListScope.homePanel(
     state: SearchUiState,
     disruptions: List<Disruption>,
     viewModel: SearchViewModel,
+    routeReorder: ListReorder,
+    favoriteReorder: ListReorder,
     onOpenDisruptions: () -> Unit,
 ) {
     if (disruptions.isNotEmpty()) {
@@ -180,8 +186,23 @@ private fun LazyListScope.homePanel(
             DisruptionBanner(stringResource(R.string.home_disruptions, disruptions.size), onOpenDisruptions)
         }
     }
-    if (state.savedRoutes.isNotEmpty()) {
-        row("label-saved-routes") { SectionLabel(stringResource(R.string.section_saved_routes)) }
+    if (state.sorting?.list == SortableList.SAVED_ROUTES) {
+        sortSection(
+            labelKey = "label-saved-routes",
+            title = R.string.section_saved_routes,
+            list = state.shownSavedRoutes,
+            idOf = { it.key },
+            reorder = routeReorder,
+            viewModel = viewModel,
+            verticalPadding = 10.dp,
+            divider = true,
+        ) { route -> RouteRail(route, Modifier.weight(1f)) }
+    } else if (state.savedRoutes.isNotEmpty()) {
+        row("label-saved-routes") {
+            SectionLabel(stringResource(R.string.section_saved_routes)) {
+                SortButton(state, state.savedRoutes.size) { viewModel.onStartSorting(SortableList.SAVED_ROUTES) }
+            }
+        }
         rows(state.savedRoutes, key = { "saved-${it.key}" }) { route ->
             SavedRouteRow(route, onClick = { viewModel.onOpenSavedRoute(route) })
         }
@@ -194,7 +215,22 @@ private fun LazyListScope.homePanel(
             )
         }
     }
-    stopSection(R.string.section_favorites, state.favorites, state, viewModel)
+    if (state.sorting?.list == SortableList.FAVORITES) {
+        sortSection(
+            labelKey = "label-${R.string.section_favorites}",
+            title = R.string.section_favorites,
+            list = state.shownFavorites,
+            idOf = { it.id },
+            reorder = favoriteReorder,
+            viewModel = viewModel,
+            verticalPadding = 6.dp,
+            divider = false,
+        ) { stop -> StopName(stop, Modifier.weight(1f)) }
+    } else {
+        stopSection(R.string.section_favorites, state.favorites, state, viewModel) {
+            SortButton(state, state.favorites.size) { viewModel.onStartSorting(SortableList.FAVORITES) }
+        }
+    }
     stopSection(R.string.section_recent, state.recents, state, viewModel)
     row("disclaimer") {
         Column(
@@ -233,9 +269,15 @@ private fun SourceLinks() {
     BasicText(text = text, style = FahrplanTheme.type.caption.copy(color = color))
 }
 
-private fun LazyListScope.stopSection(title: Int, stops: List<Stop>, state: SearchUiState, viewModel: SearchViewModel) {
+private fun LazyListScope.stopSection(
+    title: Int,
+    stops: List<Stop>,
+    state: SearchUiState,
+    viewModel: SearchViewModel,
+    action: @Composable (() -> Unit)? = null,
+) {
     if (stops.isEmpty()) return
-    row("label-$title") { SectionLabel(stringResource(title)) }
+    row("label-$title") { SectionLabel(stringResource(title), trailing = action) }
     rows(stops, key = { "$title-${it.id}" }) { stop ->
         StopRow(
             stop = stop,
@@ -243,6 +285,62 @@ private fun LazyListScope.stopSection(title: Int, stops: List<Stop>, state: Sear
             onClick = { viewModel.onSelect(stop) },
             onToggleFavorite = { viewModel.onToggleFavorite(stop) },
         )
+    }
+}
+
+/** Starts sorting a section. Hidden while another one is being sorted, so its unsaved order cannot get lost. */
+@Composable
+private fun SortButton(state: SearchUiState, entries: Int, onClick: () -> Unit) {
+    if (entries < 2 || state.sorting != null) return
+    IconButton(
+        icon = R.drawable.ic_sort,
+        contentDescription = stringResource(R.string.action_sort),
+        onClick = onClick,
+        tint = FahrplanTheme.colors.inkMuted,
+    )
+}
+
+/** A list with drag handles. Same keys as without them, so the rows stay in place when sorting starts. */
+private fun <T> LazyListScope.sortSection(
+    labelKey: String,
+    title: Int,
+    list: List<T>,
+    idOf: (T) -> String,
+    reorder: ListReorder,
+    viewModel: SearchViewModel,
+    verticalPadding: Dp,
+    divider: Boolean,
+    content: @Composable RowScope.(T) -> Unit,
+) {
+    row(labelKey) {
+        SectionLabel(stringResource(title)) {
+            IconButton(
+                icon = R.drawable.ic_close,
+                contentDescription = stringResource(R.string.action_sort_cancel),
+                onClick = viewModel::onCancelSorting,
+                tint = FahrplanTheme.colors.cancelled,
+            )
+            IconButton(
+                icon = R.drawable.ic_check,
+                contentDescription = stringResource(R.string.action_sort_save),
+                onClick = viewModel::onSaveSorting,
+                tint = FahrplanTheme.colors.onTime,
+            )
+        }
+    }
+    uniqueItemsIndexed(list, key = { reorder.keyOf(idOf(it)) }) { index, element ->
+        val id = idOf(element)
+        // The dragged row follows the finger; only the others animate to their new place.
+        Column(if (reorder.isDragged(id)) Modifier.draggedRow(reorder) else panelRowModifier()) {
+            SortableRow(
+                id = id,
+                reorder = reorder,
+                previousId = list.getOrNull(index - 1)?.let(idOf),
+                nextId = list.getOrNull(index + 1)?.let(idOf),
+                verticalPadding = verticalPadding,
+            ) { content(element) }
+            if (divider) Hairline()
+        }
     }
 }
 
@@ -458,29 +556,33 @@ private fun SavedRouteRow(route: SavedRoute, onClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Same rail as the input fields: ring = start, dotted line, square = destination.
-        Column(
-            Modifier
-                .weight(1f)
-                .drawBehind {
-                    val x = RailMark.toPx() / 2
-                    val gap = 4.dp.toPx()
-                    drawLine(
-                        color = colors.inkFaint,
-                        start = Offset(x, RailRowHeight.toPx() / 2 + RailMark.toPx() / 2 + gap),
-                        end = Offset(x, size.height - RailRowHeight.toPx() / 2 - RailMark.toPx() / 2 - gap),
-                        strokeWidth = 1.5.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 5f)),
-                    )
-                },
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RailStop(route.origin.name, isStart = true)
-            RailStop(route.destination.name, isStart = false)
-        }
+        RouteRail(route, Modifier.weight(1f))
         Icon(R.drawable.ic_next, null, tint = colors.inkFaint, size = 20.dp)
     }
     Hairline()
+}
+
+/** Same rail as the input fields: ring = start, dotted line, square = destination. */
+@Composable
+private fun RouteRail(route: SavedRoute, modifier: Modifier = Modifier) {
+    val colors = FahrplanTheme.colors
+    Column(
+        modifier.drawBehind {
+            val x = RailMark.toPx() / 2
+            val gap = 4.dp.toPx()
+            drawLine(
+                color = colors.inkFaint,
+                start = Offset(x, RailRowHeight.toPx() / 2 + RailMark.toPx() / 2 + gap),
+                end = Offset(x, size.height - RailRowHeight.toPx() / 2 - RailMark.toPx() / 2 - gap),
+                strokeWidth = 1.5.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 5f)),
+            )
+        },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RailStop(route.origin.name, isStart = true)
+        RailStop(route.destination.name, isStart = false)
+    }
 }
 
 private val RailMark = 9.dp

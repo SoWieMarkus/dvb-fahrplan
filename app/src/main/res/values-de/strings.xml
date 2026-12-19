@@ -9,6 +9,12 @@
     <string name="action_back">Zurück</string>
     <string name="action_favorite">Als Favorit merken</string>
     <string name="action_unfavorite">Aus Favoriten entfernen</string>
+    <string name="action_sort">Sortieren</string>
+    <string name="action_sort_cancel">Reihenfolge verwerfen</string>
+    <string name="action_sort_save">Reihenfolge speichern</string>
+    <string name="action_drag">Zum Sortieren ziehen</string>
+    <string name="action_move_up">Nach oben</string>
+    <string name="action_move_down">Nach unten</string>
     <string name="action_share">Teilen</string>
     <string name="action_retry">Nochmal versuchen</string>
     <string name="action_earlier">Frühere Verbindungen</string>

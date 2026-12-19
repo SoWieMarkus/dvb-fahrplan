@@ -63,6 +63,7 @@ class StopRepository @Inject constructor(
 
     suspend fun markUsed(stop: Stop) = dao.markUsed(stop, clock.millis())
     suspend fun toggleFavorite(stop: Stop) = dao.toggleFavorite(stop)
+    suspend fun sortFavorites(ids: List<String>) = dao.sortFavorites(ids)
 }
 
 @Singleton
@@ -73,6 +74,7 @@ class SavedRouteRepository @Inject constructor(
     val savedRoutes: Flow<List<SavedRoute>> = dao.all().map { list -> list.map { it.toSavedRoute() } }
 
     suspend fun toggle(origin: Stop, destination: Stop) = dao.toggle(origin, destination, clock.millis())
+    suspend fun sort(routes: List<SavedRoute>) = dao.sort(routes)
 }
 
 @Singleton

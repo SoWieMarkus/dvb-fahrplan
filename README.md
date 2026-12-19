@@ -17,7 +17,7 @@ Live departures and connections for buses, trams, trains and ferries in Dresden 
 - **Trip view**: the whole run of a tram or bus, with its current position on a map
 - **Maps**: every connection on an interactive vector map
 - **Sharing**: send a connection as text
-- **Favorites and recently used stops**
+- **Favorites, saved routes and recently used stops**, with favorites and routes in your own order
 - **Service changes** (Verkehrsmeldungen): the current list, plus a warning on affected departures
 - Light and dark mode, English and German
 
