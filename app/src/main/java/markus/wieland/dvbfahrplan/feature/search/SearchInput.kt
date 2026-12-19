@@ -90,6 +90,8 @@ fun SearchInput(
                 onTextChange = { onTextChange(Field.ORIGIN, it) },
                 onClear = { onClear(Field.ORIGIN) },
                 onSubmit = onSubmit,
+                // On the departure board: straight back to the home screen.
+                clearAlways = state.panel == Panel.DEPARTURES,
             )
             Hairline(start = 0.dp)
             StopField(

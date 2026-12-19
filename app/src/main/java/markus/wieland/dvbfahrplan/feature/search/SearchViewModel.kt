@@ -237,9 +237,10 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch { stops.markUsed(stop) }
     }
 
+    /** Empties a field. The focus stays as it is: while typing one can go on, on the departure board this leads home. */
     fun onClear(field: Field) = _state.update { s ->
         when (field) {
-            Field.ORIGIN -> s.copy(origin = null, originText = "", focused = Field.ORIGIN, lineFilter = null)
+            Field.ORIGIN -> s.copy(origin = null, originText = "", lineFilter = null)
             Field.DESTINATION -> s.copy(destination = null, destinationText = "")
         }
     }
